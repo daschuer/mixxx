@@ -15,7 +15,6 @@
         "BATTERY": "ON",
         "BROADCAST": "ON",
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_CXX_FLAGS": "-Wno-array-bounds",
         "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -DNDEBUG",
         "CMAKE_EXE_LINKER_FLAGS": "-Wl,--allow-shlib-undefined",
         "CMAKE_INSTALL_LIBDIR": "lib",
