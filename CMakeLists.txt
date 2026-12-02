@@ -1135,6 +1135,26 @@ else()
     endif()
     set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_EXECUTABLE}")
     set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_EXECUTABLE}")
+    # Selected by the appimage-rocky8-* build presets; the AppImage pipeline
+    # never calls ccache directly. They stay usable for any build and IDE users.
+    add_custom_target(
+      ccache-zero-stats
+      COMMAND "${CCACHE_EXECUTABLE}" --zero-stats
+      COMMENT "ccache zero statistics"
+      VERBATIM
+    )
+    add_custom_target(
+      ccache-stats
+      COMMAND "${CCACHE_EXECUTABLE}" --show-stats
+      COMMENT "ccache statistics"
+      VERBATIM
+    )
+    add_custom_target(
+      ccache-cleanup
+      COMMAND "${CCACHE_EXECUTABLE}" --cleanup
+      COMMENT "ccache cleanup"
+      VERBATIM
+    )
   endif()
   message(STATUS "Support for ccache: ${CCACHE_SUPPORT}")
 endif()
