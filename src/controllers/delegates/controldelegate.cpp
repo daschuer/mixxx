@@ -70,7 +70,7 @@ void ControlDelegate::setEditorData(QWidget* editor,
                                     const QModelIndex& index) const {
     // Use a named variable to work around false positive -Warray-bounds QTBUG-135623
     QVariant vKey = index.data(Qt::EditRole); 
-    ConfigKey key = index.data(Qt::EditRole).value<ConfigKey>();
+    ConfigKey key = vKey.value<ConfigKey>();
 
     QLineEdit* pLineEdit = qobject_cast<QLineEdit*>(editor);
     if (pLineEdit == nullptr) {
