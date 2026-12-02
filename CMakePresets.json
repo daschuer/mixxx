@@ -1,0 +1,136 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "appimage",
+      "displayName": "AppImage",
+      "description": "AppImage settings for IDE and native builds, including the GCC 12 array-bounds false-positive workaround (QTBUG-135623) and the linker flag for bundled libraries. Release AppImages use appimage-rocky8 for the glibc 2.28 toolchain.",
+      "binaryDir": "${sourceDir}/build-appimage",
+      "cacheVariables": {
+        "BATTERY": "ON",
+        "BROADCAST": "ON",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_FLAGS": "-Wno-array-bounds",
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -DNDEBUG",
+        "CMAKE_EXE_LINKER_FLAGS": "-Wl,--allow-shlib-undefined",
+        "CMAKE_INSTALL_LIBDIR": "lib",
+        "CMAKE_INSTALL_PREFIX": "/usr",
+        "DEBUG_ASSERTIONS_FATAL": "OFF",
+        "DOWNLOAD_MANUAL": "ON",
+        "HID": "ON",
+        "INSTALL_USER_UDEV_RULES": "OFF",
+        "KEYFINDER": "ON",
+        "LILV": "ON",
+        "MIXXX_APPIMAGE": "ON",
+        "OPUS": "ON",
+        "QML": "ON",
+        "QT6": "ON",
+        "QTKEYCHAIN": "ON",
+        "VINYLCONTROL": "ON",
+        "WARNINGS_FATAL": "ON"
+      }
+    },
+    {
+      "name": "appimage-rocky8",
+      "displayName": "AppImage (Rocky 8)",
+      "description": "AppImage settings plus the gcc-toolset-12 toolchain and Unix Makefiles; used by CI and tools/appimage_build.sh inside the rockylinux:8 build container. The generator is pinned so the build-preset target order is deterministic.",
+      "generator": "Unix Makefiles",
+      "inherits": "appimage",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/opt/rh/gcc-toolset-12/root/usr/bin/cc",
+        "CMAKE_CXX_COMPILER": "/opt/rh/gcc-toolset-12/root/usr/bin/c++"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "appimage-rocky8-build",
+      "displayName": "AppImage (Rocky 8): build",
+      "description": "Zero the ccache statistics and build. Both are CMake custom targets selected by this preset.",
+      "configurePreset": "appimage-rocky8",
+      "environment": {
+        "CCACHE_MAXSIZE": "2G"
+      },
+      "targets": [
+        "ccache-zero-stats",
+        "all"
+      ]
+    },
+    {
+      "name": "appimage-rocky8-ccache",
+      "displayName": "AppImage (Rocky 8): ccache statistics",
+      "description": "Print and trim the ccache statistics after the build.",
+      "configurePreset": "appimage-rocky8",
+      "environment": {
+        "CCACHE_MAXSIZE": "2G"
+      },
+      "targets": [
+        "ccache-stats",
+        "ccache-cleanup"
+      ]
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "appimage-tests",
+      "displayName": "AppImage: unit tests",
+      "description": "All tests except the tests against the packaged AppImage, which run after cpack.",
+      "configurePreset": "appimage-rocky8",
+      "environment": {
+        "GTEST_COLOR": "1"
+      },
+      "execution": {
+        "jobs": 3,
+        "timeout": 45,
+        "noTestsAction": "error"
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "appimage"
+        }
+      }
+    },
+    {
+      "name": "appimage-floor",
+      "displayName": "AppImage: floor dependencies",
+      "description": "Runs the appimage_floor_deps test against the AppImage in APPIMAGE_PATH.",
+      "configurePreset": "appimage-rocky8",
+      "execution": {
+        "noTestsAction": "error"
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "name": "^appimage_floor_deps$"
+        }
+      }
+    },
+    {
+      "name": "appimage-smoke",
+      "displayName": "AppImage: smoke test",
+      "description": "Runs the appimage_smoke test against the AppImage in APPIMAGE_PATH.",
+      "configurePreset": "appimage-rocky8",
+      "execution": {
+        "noTestsAction": "error"
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "name": "^appimage_smoke$"
+        }
+      }
+    }
+  ]
+}

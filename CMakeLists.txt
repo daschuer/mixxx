@@ -1135,6 +1135,26 @@ else()
     endif()
     set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_EXECUTABLE}")
     set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_EXECUTABLE}")
+    # Selected by the appimage-rocky8-* build presets; the AppImage pipeline
+    # never calls ccache directly. They stay usable for any build and IDE users.
+    add_custom_target(
+      ccache-zero-stats
+      COMMAND "${CCACHE_EXECUTABLE}" --zero-stats
+      COMMENT "ccache zero statistics"
+      VERBATIM
+    )
+    add_custom_target(
+      ccache-stats
+      COMMAND "${CCACHE_EXECUTABLE}" --show-stats
+      COMMENT "ccache statistics"
+      VERBATIM
+    )
+    add_custom_target(
+      ccache-cleanup
+      COMMAND "${CCACHE_EXECUTABLE}" --cleanup
+      COMMENT "ccache cleanup"
+      VERBATIM
+    )
   endif()
   message(STATUS "Support for ccache: ${CCACHE_SUPPORT}")
 endif()
@@ -2584,20 +2604,61 @@ install(
     "${CMAKE_CURRENT_SOURCE_DIR}/res/Mixxx-Keyboard-Shortcuts.pdf"
   DESTINATION "${MIXXX_INSTALL_DOCDIR}"
 )
+# Ship the manual PDF.  Package builds enable DOWNLOAD_MANUAL to fetch the
+# manual for the release; local builds leave it off and ship none unless
+# res/Mixxx-Manual.pdf is present, which may be older.  Resolve the manual
+# before the install rule so a download is packaged, and keep it in the build
+# tree (renaming into the source tree fails across filesystems).
+option(DOWNLOAD_MANUAL "Download Manual PDF from Mixxx website" OFF)
+set(MIXXX_MANUAL_PDF "")
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/res/Mixxx-Manual.pdf")
-  install(
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/res/Mixxx-Manual.pdf"
-    DESTINATION "${MIXXX_INSTALL_DOCDIR}"
-  )
+  set(MIXXX_MANUAL_PDF "${CMAKE_CURRENT_SOURCE_DIR}/res/Mixxx-Manual.pdf")
+elseif(DOWNLOAD_MANUAL)
+  set(MIXXX_MANUAL_PDF "${CMAKE_CURRENT_BINARY_DIR}/res/Mixxx-Manual.pdf")
+  if(NOT EXISTS "${MIXXX_MANUAL_PDF}")
+    set(
+      MANUAL_URL
+      "https://downloads.mixxx.org/manual/${CMAKE_PROJECT_VERSION_MAJOR}.${CMAKE_PROJECT_VERSION_MINOR}/mixxx-manual-${CMAKE_PROJECT_VERSION_MAJOR}.${CMAKE_PROJECT_VERSION_MINOR}-en.pdf"
+    )
+    message(STATUS "Downloading manual from ${MANUAL_URL}...")
+    file(
+      DOWNLOAD "${MANUAL_URL}"
+      "${MIXXX_MANUAL_PDF}.part"
+      SHOW_PROGRESS
+      STATUS MANUAL_PDF_DOWNLOAD
+      TLS_VERIFY ON
+    )
+    list(GET MANUAL_PDF_DOWNLOAD 0 MANUAL_PDF_DOWNLOAD_ERROR)
+    if(NOT MANUAL_PDF_DOWNLOAD_ERROR EQUAL 0)
+      list(GET MANUAL_PDF_DOWNLOAD 1 MANUAL_PDF_DOWNLOAD_MESSAGE)
+      message(
+        FATAL_ERROR
+        "Manual PDF download failed with: "
+        "${MANUAL_PDF_DOWNLOAD_MESSAGE} Code: ${MANUAL_PDF_DOWNLOAD_ERROR}. "
+        "Either download it yourself and move it to "
+        "'${CMAKE_CURRENT_SOURCE_DIR}/res/Mixxx-Manual.pdf' or "
+        "reconfigure with -DDOWNLOAD_MANUAL=OFF to build without included "
+        "manual."
+      )
+    endif()
+    file(RENAME "${MIXXX_MANUAL_PDF}.part" "${MIXXX_MANUAL_PDF}")
+  endif()
+endif()
+if(MIXXX_MANUAL_PDF)
+  install(FILES "${MIXXX_MANUAL_PDF}" DESTINATION "${MIXXX_INSTALL_DOCDIR}")
 endif()
 
 # Additional Linux-only files
 if(UNIX AND NOT APPLE)
-  # .desktop file for KDE/GNOME menu
-  install(
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/res/linux/org.mixxx.Mixxx.desktop"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
-  )
+  # .desktop file for KDE/GNOME menu.  The AppImage ships its own AppImage-
+  # adjusted desktop file (Exec=mixxx, Icon=mixxx-512), so skip this one there
+  # to avoid installing two desktop files with the same name.
+  if(NOT MIXXX_APPIMAGE)
+    install(
+      FILES "${CMAKE_CURRENT_SOURCE_DIR}/res/linux/org.mixxx.Mixxx.desktop"
+      DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
+    )
+  endif()
 
   # AppImage-specific install rules (desktop file, shared libraries).
   if(MIXXX_APPIMAGE)
@@ -2612,11 +2673,15 @@ if(UNIX AND NOT APPLE)
     PATTERN ic_mixxx.ico EXCLUDE
   )
 
-  # .metainfo.xml file for KDE/GNOME AppStream initiative
-  install(
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/res/linux/org.mixxx.Mixxx.metainfo.xml"
-    DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/metainfo"
-  )
+  # .metainfo.xml file for KDE/GNOME AppStream initiative.  The AppImage ships
+  # the same metadata as org.mixxx.Mixxx.appdata.xml (see appimage.cmake), so
+  # skip this copy there to avoid a duplicate install.
+  if(NOT MIXXX_APPIMAGE)
+    install(
+      FILES "${CMAKE_CURRENT_SOURCE_DIR}/res/linux/org.mixxx.Mixxx.metainfo.xml"
+      DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/metainfo"
+    )
+  endif()
 
   option(
     INSTALL_USER_UDEV_RULES
@@ -2861,6 +2926,7 @@ if(BUILD_TESTING)
     src/test/colormapperjsproxy_test.cpp
     src/test/colorpalette_test.cpp
     src/test/colorpaletteeditormodel_test.cpp
+    src/test/columncache_test.cpp
     src/test/configobject_test.cpp
     src/test/controller_mapping_validation_test.cpp
     src/test/controller_mapping_settings_test.cpp
@@ -3065,42 +3131,6 @@ endif() # BUILD_TESTING
 # library. Doing this would require initialization using Q_INIT_RESOURCE()
 # calls that are not present at the moment. Further information can be found
 # at: https://doc.qt.io/qt5/resources.html#using-resources-in-a-library
-option(DOWNLOAD_MANUAL "Download Manual PDF from Mixxx website" OFF)
-if(
-  DOWNLOAD_MANUAL
-  AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/res/Mixxx-Manual.pdf"
-)
-  set(
-    MANUAL_URL
-    "https://downloads.mixxx.org/manual/${CMAKE_PROJECT_VERSION_MAJOR}.${CMAKE_PROJECT_VERSION_MINOR}/mixxx-manual-${CMAKE_PROJECT_VERSION_MAJOR}.${CMAKE_PROJECT_VERSION_MINOR}-en.pdf"
-  )
-  message(STATUS "Downloading manual from ${MANUAL_URL}...")
-  file(
-    DOWNLOAD "${MANUAL_URL}"
-    "${CMAKE_CURRENT_BINARY_DIR}/res/Mixxx-Manual.pdf"
-    SHOW_PROGRESS
-    STATUS MANUAL_PDF_DOWNLOAD
-    TLS_VERIFY ON
-  )
-  list(GET MANUAL_PDF_DOWNLOAD 0 MANUAL_PDF_DOWNLOAD_ERROR)
-  if(NOT MANUAL_PDF_DOWNLOAD_ERROR EQUAL 0)
-    list(GET MANUAL_PDF_DOWNLOAD 1 MANUAL_PDF_DOWNLOAD_MESSGAE)
-    message(
-      FATAL_ERROR
-      "Manual PDF download failed with: "
-      "${MANUAL_PDF_DOWNLOAD_MESSGAE} Code: ${MANUAL_PDF_DOWNLOAD_ERROR}. "
-      "Either download it yourself and move it to "
-      "'${CMAKE_CURRENT_SOURCE_DIR}/res/Mixxx-Manual.pdf' or "
-      "reconfigure with -DDOWNLOAD_MANUAL=OFF to build without included "
-      "manual."
-    )
-  endif()
-  file(
-    RENAME "${CMAKE_CURRENT_BINARY_DIR}/res/Mixxx-Manual.pdf"
-    "${CMAKE_CURRENT_SOURCE_DIR}/res/Mixxx-Manual.pdf"
-  )
-endif()
-
 target_sources(mixxx PRIVATE res/mixxx.qrc)
 set_target_properties(mixxx PROPERTIES AUTORCC ON)
 if(BUILD_TESTING)
