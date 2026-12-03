@@ -1,0 +1,164 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "Default",
+      "description": "Development build with the environment set up by the buildenv scripts.",
+      "binaryDir": "${sourceDir}/build"
+    },
+    {
+      "name": "appimage",
+      "displayName": "AppImage",
+      "description": "AppImage build with the defaults from CMakeLists.txt.",
+      "binaryDir": "${sourceDir}/build-appimage",
+      "cacheVariables": {
+        "MIXXX_APPIMAGE": "ON"
+      }
+    },
+    {
+      "name": "appimage-container",
+      "inherits": "appimage",
+      "displayName": "AppImage (Rocky 8 container)",
+      "description": "AppImage build inside the rockylinux:8 container. tools/appimage_build.sh sets MIXXX_BUILD_DIR to the build directory it mounted.",
+      "binaryDir": "$penv{MIXXX_BUILD_DIR}",
+      "condition": {
+        "type": "notEquals",
+        "lhs": "$penv{MIXXX_BUILD_DIR}",
+        "rhs": ""
+      },
+      "generator": "Unix Makefiles",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/opt/rh/gcc-toolset-12/root/usr/bin/cc",
+        "CMAKE_CXX_COMPILER": "/opt/rh/gcc-toolset-12/root/usr/bin/c++"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "default",
+      "configurePreset": "default"
+    },
+    {
+      "name": "appimage-base",
+      "hidden": true,
+      "configurePreset": "appimage-container",
+      "environment": {
+        "CCACHE_MAXSIZE": "2G"
+      }
+    },
+    {
+      "name": "appimage-zero-stats",
+      "inherits": "appimage-base",
+      "description": "Reset the compiler cache statistics before the build.",
+      "targets": ["ccache-zero-stats"]
+    },
+    {
+      "name": "appimage-build",
+      "inherits": "appimage-base",
+      "targets": ["all"]
+    },
+    {
+      "name": "appimage-ccache-stats",
+      "inherits": "appimage-base",
+      "description": "Print and trim the compiler cache statistics after the build.",
+      "targets": ["ccache-stats", "ccache-cleanup"]
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "default",
+      "configurePreset": "default",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "appimage-tests",
+      "configurePreset": "appimage-container",
+      "environment": {
+        "GTEST_COLOR": "1"
+      },
+      "execution": {
+        "jobs": 3,
+        "timeout": 45,
+        "noTestsAction": "error"
+      },
+      "filter": {
+        "exclude": {
+          "label": "appimage"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "appimage-artifact-tests",
+      "configurePreset": "appimage-container",
+      "execution": {
+        "noTestsAction": "error"
+      },
+      "filter": {
+        "include": {
+          "label": "appimage"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ],
+  "packagePresets": [
+    {
+      "name": "appimage",
+      "configurePreset": "appimage-container",
+      "generators": ["AppImage"],
+      "output": {
+        "verbose": true
+      }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "appimage",
+      "displayName": "AppImage",
+      "description": "Configure, build, test, package and check the AppImage.",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "appimage-container"
+        },
+        {
+          "type": "build",
+          "name": "appimage-zero-stats"
+        },
+        {
+          "type": "build",
+          "name": "appimage-build"
+        },
+        {
+          "type": "build",
+          "name": "appimage-ccache-stats"
+        },
+        {
+          "type": "test",
+          "name": "appimage-tests"
+        },
+        {
+          "type": "package",
+          "name": "appimage"
+        },
+        {
+          "type": "test",
+          "name": "appimage-artifact-tests"
+        }
+      ]
+    }
+  ]
+}
